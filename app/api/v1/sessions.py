@@ -28,6 +28,11 @@ def get_session(session_id: int, db: Session = Depends(get_db)):
     return session_service.get_session(db, session_id)
 
 
+@router.get("/{session_id}/seats", response_model=list[schemas.SeatRead])
+def get_session_seats(session_id: int, db: Session = Depends(get_db)):
+    return session_service.get_session_seats(db, session_id)
+
+
 @router.patch("/{session_id}", response_model=schemas.MovieSessionRead)
 def update_session(
     session_id: int,

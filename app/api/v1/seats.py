@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app import schemas
@@ -16,9 +16,16 @@ def get_seats(db: Session = Depends(get_db)):
     return seat_service.get_seats(db)
 
 
-@router.post("/", response_model=schemas.SeatRead, status_code=status.HTTP_201_CREATED)
-def create_seat(seat: schemas.SeatCreate, db: Session = Depends(get_db)):
-    return seat_service.create_seat(db, seat.dict(exclude_unset=True))
+@router.patch("/status", response_model=list[schemas.SeatSessionResponse])
+def update_seats_status(
+    seats: schemas.SeatStatusBatch,
+    db: Session = Depends(get_db),
+):
+    return seat_service.update_seats_status(
+        db,
+        [str(seat_id) for seat_id in seats.seat_ids],
+        seats.status,
+    )
 
 
 @router.get("/{seat_id}", response_model=schemas.SeatRead)
@@ -26,16 +33,10 @@ def get_seat(seat_id: UUID, db: Session = Depends(get_db)):
     return seat_service.get_seat(db, str(seat_id))
 
 
-@router.patch("/{seat_id}", response_model=schemas.SeatRead)
+@router.patch("/{seat_id}", response_model=schemas.SeatSessionResponse)
 def update_seat(
     seat_id: UUID, seat: schemas.SeatUpdate, db: Session = Depends(get_db)
 ):
     return seat_service.update_seat(
         db, str(seat_id), seat.dict(exclude_unset=True)
     )
-
-
-@router.delete("/{seat_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_seat(seat_id: UUID, db: Session = Depends(get_db)):
-    seat_service.delete_seat(db, str(seat_id))
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

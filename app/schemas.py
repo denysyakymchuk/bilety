@@ -1,8 +1,15 @@
 from datetime import datetime
-from typing import Optional
+from typing import Annotated, Optional
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import (
+    BaseModel,
+    Field,
+    PlainSerializer,
+    WithJsonSchema,
+    conint,
+    field_validator,
+)
 
 
 class ORMModel(BaseModel):
@@ -11,32 +18,76 @@ class ORMModel(BaseModel):
         from_attributes = True
 
 
+ReadableDatetime = Annotated[
+    datetime,
+    PlainSerializer(
+        lambda value: value.strftime("%Y-%m-%d %H:%M"),
+        return_type=str,
+        when_used="json",
+    ),
+    WithJsonSchema(
+        {
+            "type": "string",
+            "pattern": r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$",
+            "example": "2026-12-06 19:30",
+            "description": "Дата та час у форматі YYYY-MM-DD HH:mm",
+        }
+    ),
+]
+
+
 class MovieSessionBase(ORMModel):
     movie_id: int
     hall_id: int
-    planned_time: datetime
+    planned_time: ReadableDatetime = Field(
+        description="Дата та час сеансу у форматі YYYY-MM-DD HH:mm",
+        examples=["2026-12-06 19:30"],
+    )
 
 
 class MovieSessionCreate(MovieSessionBase):
-    pass
+    @field_validator("planned_time", mode="before")
+    @classmethod
+    def parse_planned_time(cls, value):
+        if isinstance(value, datetime):
+            return value
+        if isinstance(value, str):
+            try:
+                return datetime.strptime(value, "%Y-%m-%d %H:%M")
+            except ValueError as exc:
+                raise ValueError(
+                    "planned_time must use format YYYY-MM-DD HH:mm"
+                ) from exc
+        return value
 
 
 class MovieSessionUpdate(ORMModel):
     movie_id: Optional[int] = None
     hall_id: Optional[int] = None
-    planned_time: Optional[datetime] = None
+    planned_time: Optional[ReadableDatetime] = Field(
+        default=None,
+        description="Дата та час сеансу у форматі YYYY-MM-DD HH:mm",
+        examples=["2026-12-06 19:30"],
+    )
 
-
-class MovieSessionRead(MovieSessionBase):
-    id: int
+    @field_validator("planned_time", mode="before")
+    @classmethod
+    def parse_planned_time(cls, value):
+        if value is None or isinstance(value, datetime):
+            return value
+        if isinstance(value, str):
+            try:
+                return datetime.strptime(value, "%Y-%m-%d %H:%M")
+            except ValueError as exc:
+                raise ValueError(
+                    "planned_time must use format YYYY-MM-DD HH:mm"
+                ) from exc
+        return value
 
 
 class HallBase(ORMModel):
     number: Optional[int] = None
-    seats_amount: Optional[int] = None
-    seats_ids: Optional[str] = None
-    movie_session_id: Optional[int] = None
-    created_at: Optional[datetime] = None
+    seats_amount: Optional[conint(ge=0)] = None
 
 
 class HallCreate(HallBase):
@@ -45,43 +96,36 @@ class HallCreate(HallBase):
 
 class HallUpdate(ORMModel):
     number: Optional[int] = None
-    seats_amount: Optional[int] = None
-    seats_ids: Optional[str] = None
-    movie_session_id: Optional[int] = None
-    created_at: Optional[datetime] = None
+    seats_amount: Optional[conint(ge=0)] = None
 
 
 class HallRead(HallBase):
     id: int
+    created_at: ReadableDatetime
 
 
 class SeatBase(ORMModel):
-    seat_number: Optional[int] = None
+    seat_number: int
     hall_number: int
-    status: Optional[bool] = None
-    created_at: Optional[datetime] = None
-
-
-class SeatCreate(SeatBase):
-    pass
-
+    movie_session_id: int
+    status: bool = False
 
 class SeatUpdate(ORMModel):
-    seat_number: Optional[int] = None
-    hall_number: Optional[int] = None
     status: Optional[bool] = None
-    created_at: Optional[datetime] = None
+
+
+class SeatStatusBatch(ORMModel):
+    seat_ids: list[UUID]
+    status: bool = True
 
 
 class SeatRead(SeatBase):
     id: UUID
+    created_at: ReadableDatetime
 
 
 class MovieBase(ORMModel):
     name: str
-    movie_session_id: Optional[int] = None
-    date: Optional[datetime] = None
-    created_at: Optional[datetime] = None
 
 
 class MovieCreate(MovieBase):
@@ -90,10 +134,24 @@ class MovieCreate(MovieBase):
 
 class MovieUpdate(ORMModel):
     name: Optional[str] = None
-    movie_session_id: Optional[int] = None
-    date: Optional[datetime] = None
-    created_at: Optional[datetime] = None
 
 
 class MovieRead(MovieBase):
     id: int
+    created_at: ReadableDatetime
+
+
+class MovieSessionRead(ORMModel):
+    id: int
+    movie: MovieRead
+    hall: HallRead
+    planned_time: ReadableDatetime = Field(
+        description="Дата та час сеансу у форматі YYYY-MM-DD HH:mm",
+        examples=["2026-12-06 19:30"],
+    )
+    created_at: ReadableDatetime
+
+
+class SeatSessionResponse(ORMModel):
+    seat: SeatRead
+    session: MovieSessionRead

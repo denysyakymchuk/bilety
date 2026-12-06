@@ -16,6 +16,11 @@ def get_session(db: Session, session_id: int):
     return session
 
 
+def get_session_seats(db: Session, session_id: int):
+    get_session(db, session_id)
+    return session_repository.get_session_seats(db, session_id)
+
+
 def _ensure_references_exist(db: Session, data: dict):
     if "movie_id" in data and db.query(Movie.id).filter(Movie.id == data["movie_id"]).first() is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Movie not found")
